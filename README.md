@@ -10,11 +10,11 @@
 
 ## 下载与安装
 
-| 平台 | 1.3.2 安装包 |
+| 平台 | 1.3.3 安装包 |
 | --- | --- |
-| Mac · Apple 芯片（M 系列） | [下载 arm64 DMG](https://github.com/Kikuku10/clear-jpg-hdr/releases/download/v1.3.2/ClearJPGHDR-1.3.2-arm64.dmg) |
-| Mac · Intel 处理器 | [下载 x86_64 DMG](https://github.com/Kikuku10/clear-jpg-hdr/releases/download/v1.3.2/ClearJPGHDR-1.3.2-x86_64.dmg) |
-| Windows | [下载 x64 安装程序](https://github.com/Kikuku10/clear-jpg-hdr/releases/download/v1.3.2/ClearJPGHDR-1.3.2-windows-x64-setup.exe) |
+| Mac · Apple 芯片（M 系列） | [下载 arm64 DMG](https://github.com/Kikuku10/clear-jpg-hdr/releases/download/v1.3.3/ClearJPGHDR-1.3.3-arm64.dmg) |
+| Mac · Intel 处理器 | [下载 x86_64 DMG](https://github.com/Kikuku10/clear-jpg-hdr/releases/download/v1.3.3/ClearJPGHDR-1.3.3-x86_64.dmg) |
+| Windows | [下载 x64 安装程序](https://github.com/Kikuku10/clear-jpg-hdr/releases/download/v1.3.3/ClearJPGHDR-1.3.3-windows-x64-setup.exe) |
 
 ### Windows
 

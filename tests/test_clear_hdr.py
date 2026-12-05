@@ -75,7 +75,7 @@ def binary_metadata(path, tag):
     return result.stdout
 
 
-def preview_fixture(endian="little", extra_xmp=b"", gap=b"\0" * 7, gain_is_hdr=b"False"):
+def preview_fixture(endian="little", extra_xmp=b"", gap=b"\0" * 7, gain_is_hdr=b"False", primary_pixels=None):
     """Build an explicitly typed three-JPEG MPF using only public fixture pixels."""
     source = FIXTURES / IMAGES[2][0]
     pixels = image_payload(source.read_bytes())
@@ -96,8 +96,9 @@ def preview_fixture(endian="little", extra_xmp=b"", gap=b"\0" * 7, gain_is_hdr=b
               + struct.pack(">14I", 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 0, 1))
     preview = pixels[:2] + exif + pixels[2:]
     gain = pixels[:2] + iso + xmp(b'g:BaseRenditionIsHDR="' + gain_is_hdr + b'"') + pixels[2:]
-    before = pixels[:2] + exif
-    after = icc + pixels[2:]
+    primary = pixels if primary_pixels is None else primary_pixels
+    before = primary[:2] + exif
+    after = icc + primary[2:]
     if endian == "little":
         before += xmp(extra_xmp)
         after = iso + after
@@ -167,10 +168,17 @@ class ClearHDRTests(unittest.TestCase):
                 self.assertIn(counts, report["message"])
                 self.assertTrue(report["title"])
                 if report["skipped"]:
-                    self.assertIn(report["skipped"][0][1], report["message"])
+                    self.assertIn(f"{len(report['skipped'])} 个 · 未检测到 HDR 增益图（原图不含，或已清除）",
+                                  report["message"])
                 if code:
                     self.assertIn(bad.name, report["message"])
                     self.assertIn(report["failed"][0][1], report["message"])
+
+    def test_menu_lists_every_distinct_skip_reason(self):
+        skipped = [[f"{index}.jpg", reason] for index, reason in enumerate(("A", "B", "C", "D", "D"))]
+        message = clear_hdr.menu_result({"processed": [], "skipped": skipped, "failed": []})["message"]
+        self.assertCountEqual(message.split("跳过原因\n")[1].splitlines(),
+                              ["2 个 · D", "1 个 · A", "1 个 · B", "1 个 · C"])
 
     def test_cli_progress_counts_each_outcome_once(self):
         photo = self.fixture("good.jpg")
@@ -329,9 +337,29 @@ class ClearHDRTests(unittest.TestCase):
 
         self.assertEqual(report["processed"], [])
         self.assertEqual(report["failed"], [])
-        self.assertEqual({entry[0] for entry in report["skipped"]}, set(before))
+        reasons = dict(report["skipped"])
+        self.assertEqual(set(reasons), set(before))
+        self.assertEqual(reasons[str(ordinary)], "未检测到 HDR 增益图（原图不含，或已清除）")
+        self.assertEqual(reasons[str(undefined)], "发现 HDR 信息，但无法确认哪张附图是增益图")
+        self.assertIn("增益图", reasons[str(trailer)])
+        self.assertRegex(reasons[str(trailer)], r"(无法|不能)安全(清除|移除)")
         for path in images:
             self.assertEqual(path.read_bytes(), before[str(path)])
+
+    def test_skip_reason_uses_specific_hdr_metadata(self):
+        no_gain = "未检测到 HDR 增益图（原图不含，或已清除）"
+        uncertain = "发现 HDR 信息，但无法确认哪张附图是增益图"
+        for fields, expected in (
+            ({"XMP-hdrgm:Copy1:Version": 1.0}, uncertain),
+            ({"XMP-HDRGainMap:HDRGainMapVersion": 1}, uncertain),
+            ({"XMP-GContainer:DirectoryItemSemantic": ["Primary", "GainMap"]}, uncertain),
+            ({"XMP-GContainer:DirectoryItemSemantic": ["Primary", "MotionPhoto"]}, no_gain),
+            ({"MPImage1:MPImageType": 0x30000, "MPImage2:MPImageType": 0},
+             "含有用途不明的附图，无法确认是否有 HDR 增益图"),
+        ):
+            with self.subTest(fields=fields):
+                record = {"File:FileType": "JPEG", **fields}
+                self.assertEqual(clear_hdr.skip_reason(self.directory / "metadata-only.jpg", record), expected)
 
     def test_zero_padding_is_accepted_but_unknown_gap_content_is_untouched(self):
         for name, padding, expected in (("zero-gap.jpg", bytes(11), "processed"),
@@ -463,7 +491,8 @@ class ClearHDRTests(unittest.TestCase):
                 self.assertEqual(saved.exists(), backup)
                 if backup:
                     self.assertEqual(saved.read_bytes(), original)
-                self.assertEqual(len(clear_hdr.run([str(path)])["skipped"]), 1)
+                self.assertEqual(clear_hdr.run([str(path)])["skipped"],
+                                 [[str(path), "未检测到 HDR 增益图（原图不含，或已清除）"]])
                 self.assertEqual(path.read_bytes(), result)
 
     def test_three_images_skip_ambiguous_content_without_writes(self):
@@ -483,6 +512,46 @@ class ClearHDRTests(unittest.TestCase):
                 self.assertEqual([x[0] for x in report["skipped"]], [str(path)])
                 self.assertEqual(path.read_bytes(), original)
                 self.assertFalse(Path(str(path) + "_original").exists())
+
+    def test_three_images_distinguish_entropy_from_late_metadata(self):
+        pixels = image_payload((FIXTURES / IMAGES[2][0]).read_bytes())
+        scan = pixels.index(b"\xff\xda")
+        # This substitution in the public fixture produces decodable JPEG scan data.
+        scan_length = int.from_bytes(pixels[scan + 2:scan + 4], "big")
+        scan_data_start = scan + 2 + scan_length
+        offset = pixels.index(bytes.fromhex("3c bf 7a 3c"), scan_data_start)
+        collision = pixels[:offset] + b"MPF\0" + pixels[offset + 4:]
+        # A real XMP segment after the scan must still protect the whole file.
+        xmp = b"http://ns.adobe.com/xap/1.0/\0" + b'<x:xmpmeta xmlns:x="adobe:ns:meta/"/>'
+        late_xmp = pixels[:-2] + b"\xff\xe1" + struct.pack(">H", len(xmp) + 2) + xmp + pixels[-2:]
+        for name, primary, processed in (("collision", collision, True), ("late-xmp", late_xmp, False)):
+            with self.subTest(name=name):
+                photo, preview = preview_fixture(primary_pixels=primary)
+                path = self.directory / (name + ".jpg")
+                path.write_bytes(photo)
+                report = clear_hdr.run([str(path)])
+                self.assertEqual(report["failed"], [])
+                if processed:
+                    self.assertEqual(report["processed"], [str(path)])
+                    self.assertEqual(image_payload(path.read_bytes()), primary)
+                    self.assertTrue(path.read_bytes().endswith(preview))
+                    self.assertEqual(clear_hdr.values(clear_hdr.metadata(path), "MPImageType"), [0x30000, 0x10002])
+                else:
+                    self.assertEqual([item[0] for item in report["skipped"]], [str(path)])
+                    self.assertEqual(path.read_bytes(), photo)
+
+    def test_gain_metadata_between_scans(self):
+        # Marker-level stream with stuffed bytes, a restart, and two scans.
+        sos = bytes.fromhex("ff da 00 08 01 01 00 00 3f 00")
+        first = b"\xff\xd8" + sos + b"\x11\xff\x00\xe2\xff\xd0\x12\x34"
+        last = sos + b"\x42\xff\xd9"
+        self.assertEqual(clear_hdr.gain_segments(first + last), {})
+        for marker, signature in ((0xe1, b"http://ns.adobe.com/xap/1.0/\0"),
+                                  (0xe1, b"http://ns.adobe.com/xmp/extension/\0"),
+                                  (0xe2, b"urn:iso:std:iso:ts:21496:-1\0"), (0xe2, b"MPF\0")):
+            segment = bytes([0xff, marker]) + struct.pack(">H", len(signature) + 2) + signature
+            with self.subTest(signature=signature), self.assertRaises(clear_hdr.UnsupportedLayout):
+                clear_hdr.gain_segments(first + segment + last)
 
 
 if __name__ == "__main__":

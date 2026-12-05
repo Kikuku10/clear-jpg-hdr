@@ -68,41 +68,51 @@ def values(record, tag):
     return [value for key, value in record.items() if key.split(":")[-1] == tag]
 
 
-def jpeg_end(data):
-    """Locate the first image's EOI, excluding embedded EXIF thumbnails."""
+def jpeg_markers(data):
+    """Yield (marker, start, end) for complete segments of the first JPEG."""
     if data[:2] != b"\xff\xd8":
-        return None
+        return
     position = 2
     while position < len(data):
         if data[position] != 0xff:
-            return None
+            return
         while position < len(data) and data[position] == 0xff:
             position += 1
         if position >= len(data):
-            return None
+            return
+        start = position - 1  # Keep any marker fill bytes outside the segment.
         marker = data[position]
         position += 1
         if marker == 0xd9:
-            return position
-        if marker in (0, 0xd8) or position + 2 > len(data):
-            return None
+            yield marker, start, position
+            return
+        if marker in (0, 1, 0xd8) or 0xd0 <= marker <= 0xd7 or position + 2 > len(data):
+            return
         length = int.from_bytes(data[position:position + 2], "big")
         if length < 2 or position + length > len(data):
-            return None
+            return
         position += length
+        yield marker, start, position
         if marker == 0xda:
             while position < len(data):
                 position = data.find(b"\xff", position)
                 if position < 0:
-                    return None
+                    return
                 following = position + 1
                 while following < len(data) and data[following] == 0xff:
                     following += 1
                 if following >= len(data):
-                    return None
+                    return
                 if data[following] != 0 and not 0xd0 <= data[following] <= 0xd7:
                     break
                 position = following + 1
+
+
+def jpeg_end(data):
+    """Locate the first image's EOI, excluding embedded EXIF thumbnails."""
+    for marker, _, end in jpeg_markers(data):
+        if marker == 0xd9:
+            return end
     return None
 
 
@@ -111,7 +121,14 @@ def skip_reason(path, record):
         return "不是 JPEG 文件"
     types = values(record, "MPImageType")
     if 0x50000 not in types:
-        return "未发现明确标记的 HDR 增益图"
+        semantics = values(record, "DirectoryItemSemantic")
+        has_gain_map_tag = any(key.startswith(("XMP-hdrgm:", "XMP-HDRGainMap:")) for key in record)
+        if has_gain_map_tag or any(item == "GainMap" or isinstance(item, list) and "GainMap" in item
+                                   for item in semantics):
+            return "发现 HDR 信息，但无法确认哪张附图是增益图"
+        if 0 in types:
+            return "含有用途不明的附图，无法确认是否有 HDR 增益图"
+        return "未检测到 HDR 增益图（原图不含，或已清除）"
     images = {}
     for key, value in record.items():
         parts = key.split(":")
@@ -162,30 +179,26 @@ def check_layout(condition, reason="三图索引或增益图边界不明确"):
 
 
 def gain_segments(data):
-    """Find complete metadata segments before the first scan of one bounded JPEG."""
+    """Collect header declarations and reject real ones between later scans."""
     sections = {}
-    pos = 2
-    while pos < len(data):
-        check_layout(data[pos] == 0xff and pos + 4 <= len(data))
-        marker = data[pos + 1]
+    saw_scan = False
+    for marker, pos, end in jpeg_markers(data):
         if marker == 0xda:
-            # A second scan can carry its own metadata. Leave unfamiliar files
-            # untouched if a declaration lies beyond the headers we can edit.
-            for signature in (XMP_ID, ISO_GAIN_ID, b"MPF\0", b"http://ns.adobe.com/xmp/extension/\0"):
-                check_layout(data.find(signature, pos) == -1)
-            break
-        end = pos + 2 + int.from_bytes(data[pos + 2:pos + 4], "big")
-        check_layout(pos + 4 <= end <= len(data))
+            saw_scan = True
+        elif marker == 0xd9:
+            check_layout(saw_scan and end == len(data))
+            return sections
+        if marker not in (0xe1, 0xe2):
+            continue
         payload = data[pos + 4:end]
+        if marker == 0xe1:
+            check_layout(not payload.startswith(b"http://ns.adobe.com/xmp/extension/\0"))
         for kind, code, prefix in (("xmp", 0xe1, XMP_ID), ("iso", 0xe2, ISO_GAIN_ID),
                                    ("mpf", 0xe2, b"MPF\0")):
             if marker == code and payload.startswith(prefix):
-                check_layout(kind not in sections)
+                check_layout(not saw_scan and kind not in sections)
                 sections[kind] = (pos, end, payload[len(prefix):])
-        check_layout(not payload.startswith(b"http://ns.adobe.com/xmp/extension/\0"))
-        pos = end
-    check_layout(pos < len(data))
-    return sections
+    raise UnsupportedLayout("JPEG 段不完整或缺少结束标记")
 
 
 def check_gain_declarations(sections, primary):
@@ -245,9 +258,7 @@ def keep_preview(path, record):
     images, previous = [], 0
     for start, length in rows:
         check_layout(start >= previous and start + length <= len(data) and not any(data[previous:start]))
-        image = data[start:start + length]
-        check_layout(jpeg_end(image) == length)
-        images.append(image)
+        images.append(data[start:start + length])
         previous = start + length
     check_layout(rows[0][0] == 0 and previous == len(data))
     primary, preview, gain = images
@@ -443,7 +454,8 @@ def run(paths, backup=False, progress=None):
                 continue
             record = metadata(path)
             preview_output = None
-            if values(record, "MPImageType") == [0x30000, 0x10002, 0x50000]:
+            image_types = values(record, "MPImageType")
+            if image_types == [0x30000, 0x10002, 0x50000]:
                 try:
                     preview_output = keep_preview(path, record)
                     reason = None
@@ -452,6 +464,8 @@ def run(paths, backup=False, progress=None):
             else:
                 reason = skip_reason(path, record)
             if reason:
+                if 0x50000 in image_types and values(record, "FileType") == ["JPEG"]:
+                    reason = f"检测到 HDR 增益图，但无法安全清除（{reason}）"
                 report["skipped"].append([str(path), reason])
                 continue
             if os.name == "nt" and stat.st_file_attributes & stat_flags.FILE_ATTRIBUTE_READONLY:
@@ -478,7 +492,7 @@ def menu_result(report):
     if skipped:
         reasons = Counter(reason for _, reason in report["skipped"])
         message += "\n\n跳过原因\n" + "\n".join(
-            f"{reason}（{count} 个）" for reason, count in reasons.most_common(3)
+            f"{count} 个 · {reason}" for reason, count in reasons.most_common()
         )
     if failed:
         message += "\n\n失败原因\n" + "\n".join(
