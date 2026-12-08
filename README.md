@@ -1,6 +1,6 @@
-# 清除JPG HDR小工具
+# 照片工具箱（Photo Toolkit）
 
-在 macOS Finder 或 Windows 资源管理器中选中照片或文件夹，即可移除 JPG/JPEG 中明确标记的 HDR 增益图。主图无需重新压缩。从 1.4.7 起，统计焦距、移除 HDR 增益图和移除机身序列号都支持选择处理范围。
+在 macOS Finder 或 Windows 资源管理器中右键 JPG/JPEG 照片或文件夹，即可统计拍摄焦距、移除 HDR 增益图或清除机身序列号。可以只处理选中的照片，也可以处理整个文件夹，并按需包含子文件夹。
 
 ## 清除后会影响画质吗？
 
@@ -12,13 +12,15 @@
 
 ## 下载与安装
 
+1.4.8 安装后的应用显示为「清除JPG HDR小工具」。
+
 | 平台 | 1.4.8 安装包 |
 | --- | --- |
-| Mac · Apple 芯片（M 系列） | [下载 arm64 DMG](https://github.com/Kikuku10/clear-jpg-hdr/releases/download/v1.4.8/ClearJPGHDR-1.4.8-arm64.dmg) |
-| Mac · Intel 处理器 | [下载 x86_64 DMG](https://github.com/Kikuku10/clear-jpg-hdr/releases/download/v1.4.8/ClearJPGHDR-1.4.8-x86_64.dmg) |
-| Windows | [下载 x64 安装程序](https://github.com/Kikuku10/clear-jpg-hdr/releases/download/v1.4.8/ClearJPGHDR-1.4.8-windows-x64-setup.exe) |
+| Mac · Apple 芯片（M 系列） | [下载 arm64 DMG](https://github.com/Kikuku10/photo-toolkit/releases/download/v1.4.8/ClearJPGHDR-1.4.8-arm64.dmg) |
+| Mac · Intel 处理器 | [下载 x86_64 DMG](https://github.com/Kikuku10/photo-toolkit/releases/download/v1.4.8/ClearJPGHDR-1.4.8-x86_64.dmg) |
+| Windows | [下载 x64 安装程序](https://github.com/Kikuku10/photo-toolkit/releases/download/v1.4.8/ClearJPGHDR-1.4.8-windows-x64-setup.exe) |
 
-[1.4.8 发行说明](https://github.com/Kikuku10/clear-jpg-hdr/releases/tag/v1.4.8) · [安装包 SHA-256 校验值](https://github.com/Kikuku10/clear-jpg-hdr/releases/download/v1.4.8/SHA256SUMS.txt)
+[1.4.8 发行说明](https://github.com/Kikuku10/photo-toolkit/releases/tag/v1.4.8) · [安装包 SHA-256 校验值](https://github.com/Kikuku10/photo-toolkit/releases/download/v1.4.8/SHA256SUMS.txt)
 
 ### Windows
 
