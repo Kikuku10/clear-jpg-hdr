@@ -7,19 +7,71 @@
  xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
  IgnorableNamespaces="uap uap10 com desktop4 desktop5 rescap">
- <Identity Name="Kikuku10.ClearJPGHDR" Publisher="CN=Kikuku10" Version="1.3.3.0" ProcessorArchitecture="@ARCH@"/>
+ <Identity Name="Kikuku10.ClearJPGHDR" Publisher="CN=Kikuku10" Version="1.4.8.0" ProcessorArchitecture="@ARCH@"/>
  <Properties><DisplayName>清除JPG HDR小工具</DisplayName><PublisherDisplayName>Kikuku10</PublisherDisplayName><Logo>Assets\StoreLogo.png</Logo><uap10:AllowExternalContent>true</uap10:AllowExternalContent></Properties>
  <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0"/></Dependencies>
  <Resources><Resource Language="zh-CN"/></Resources>
  <Applications><Application Id="ClearJPGHDR" Executable="ClearJPGHDR.exe" uap10:RuntimeBehavior="win32App" uap10:TrustLevel="mediumIL">
  <uap:VisualElements DisplayName="清除JPG HDR小工具" Description="清除 JPEG 内的 HDR 增益图" Square150x150Logo="Assets\Logo150.png" Square44x44Logo="Assets\Logo44.png" BackgroundColor="transparent" AppListEntry="none"/>
  <Extensions>
- <com:Extension Category="windows.comServer"><com:ComServer><com:SurrogateServer DisplayName="清除JPG HDR小工具"><com:Class Id="7FDE7152-B042-41B3-B928-54E52A324C91" Path="ExplorerMenu-@ARCH@.dll" ThreadingModel="STA"/></com:SurrogateServer></com:ComServer></com:Extension>
+ <com:Extension Category="windows.comServer"><com:ComServer><com:SurrogateServer DisplayName="清除JPG HDR小工具">
+  <com:Class Id="9CD20018-BD08-439D-A0C1-1F9539473407" Path="ExplorerMenu-@ARCH@.dll" ThreadingModel="STA"/>
+  <com:Class Id="7FDE7152-B042-41B3-B928-54E52A324C91" Path="ExplorerMenu-@ARCH@.dll" ThreadingModel="STA"/>
+  <com:Class Id="70794007-3260-4BBD-B87C-63819EBD0DB1" Path="ExplorerMenu-@ARCH@.dll" ThreadingModel="STA"/>
+  <com:Class Id="D9F3A8A9-03C7-4C21-A46B-6496061390C5" Path="ExplorerMenu-@ARCH@.dll" ThreadingModel="STA"/>
+  <com:Class Id="6403E9CF-FB0C-464C-9F27-E20B02242D64" Path="ExplorerMenu-@ARCH@.dll" ThreadingModel="STA"/>
+  <com:Class Id="28F9C84F-2386-4AB4-B6D9-DEFAC44FBC73" Path="ExplorerMenu-@ARCH@.dll" ThreadingModel="STA"/>
+  <com:Class Id="8492DAF4-70B3-4BA6-BB00-99751E52C073" Path="ExplorerMenu-@ARCH@.dll" ThreadingModel="STA"/>
+  <com:Class Id="CE2A089B-00E7-4345-B98B-F11D80F53009" Path="ExplorerMenu-@ARCH@.dll" ThreadingModel="STA"/>
+  <com:Class Id="7BDA0EF7-C100-4871-8542-2DB6437A0FE9" Path="ExplorerMenu-@ARCH@.dll" ThreadingModel="STA"/>
+  <com:Class Id="3FF59214-797F-49A2-8050-9A3C8CDF4252" Path="ExplorerMenu-@ARCH@.dll" ThreadingModel="STA"/>
+ </com:SurrogateServer></com:ComServer></com:Extension>
  <desktop4:Extension Category="windows.fileExplorerContextMenus"><desktop4:FileExplorerContextMenus>
- <desktop5:ItemType Type=".jpg"><desktop5:Verb Id="ClearJPGHDR" Clsid="7FDE7152-B042-41B3-B928-54E52A324C91"/></desktop5:ItemType>
- <desktop5:ItemType Type=".jpeg"><desktop5:Verb Id="ClearJPGHDR" Clsid="7FDE7152-B042-41B3-B928-54E52A324C91"/></desktop5:ItemType>
- <desktop5:ItemType Type="Directory"><desktop5:Verb Id="ClearJPGHDR" Clsid="7FDE7152-B042-41B3-B928-54E52A324C91"/></desktop5:ItemType>
- <desktop5:ItemType Type="Directory\Background"><desktop5:Verb Id="ClearJPGHDR" Clsid="7FDE7152-B042-41B3-B928-54E52A324C91"/></desktop5:ItemType>
+ <desktop5:ItemType Type=".jpg">
+  <desktop5:Verb Id="FocalStats" Clsid="9CD20018-BD08-439D-A0C1-1F9539473407"/>
+  <desktop5:Verb Id="ClearJPGHDR" Clsid="7FDE7152-B042-41B3-B928-54E52A324C91"/>
+  <desktop5:Verb Id="RemoveBodySerial" Clsid="70794007-3260-4BBD-B87C-63819EBD0DB1"/>
+  <desktop5:Verb Id="FocalFolder" Clsid="D9F3A8A9-03C7-4C21-A46B-6496061390C5"/>
+  <desktop5:Verb Id="HDRFolder" Clsid="6403E9CF-FB0C-464C-9F27-E20B02242D64"/>
+  <desktop5:Verb Id="SerialFolder" Clsid="28F9C84F-2386-4AB4-B6D9-DEFAC44FBC73"/>
+  <desktop5:Verb Id="FocalRecursive" Clsid="8492DAF4-70B3-4BA6-BB00-99751E52C073"/>
+  <desktop5:Verb Id="HDRRecursive" Clsid="CE2A089B-00E7-4345-B98B-F11D80F53009"/>
+  <desktop5:Verb Id="SerialRecursive" Clsid="7BDA0EF7-C100-4871-8542-2DB6437A0FE9"/>
+  <desktop5:Verb Id="More" Clsid="3FF59214-797F-49A2-8050-9A3C8CDF4252"/>
+ </desktop5:ItemType>
+ <desktop5:ItemType Type=".jpeg">
+  <desktop5:Verb Id="FocalStats" Clsid="9CD20018-BD08-439D-A0C1-1F9539473407"/>
+  <desktop5:Verb Id="ClearJPGHDR" Clsid="7FDE7152-B042-41B3-B928-54E52A324C91"/>
+  <desktop5:Verb Id="RemoveBodySerial" Clsid="70794007-3260-4BBD-B87C-63819EBD0DB1"/>
+  <desktop5:Verb Id="FocalFolder" Clsid="D9F3A8A9-03C7-4C21-A46B-6496061390C5"/>
+  <desktop5:Verb Id="HDRFolder" Clsid="6403E9CF-FB0C-464C-9F27-E20B02242D64"/>
+  <desktop5:Verb Id="SerialFolder" Clsid="28F9C84F-2386-4AB4-B6D9-DEFAC44FBC73"/>
+  <desktop5:Verb Id="FocalRecursive" Clsid="8492DAF4-70B3-4BA6-BB00-99751E52C073"/>
+  <desktop5:Verb Id="HDRRecursive" Clsid="CE2A089B-00E7-4345-B98B-F11D80F53009"/>
+  <desktop5:Verb Id="SerialRecursive" Clsid="7BDA0EF7-C100-4871-8542-2DB6437A0FE9"/>
+  <desktop5:Verb Id="More" Clsid="3FF59214-797F-49A2-8050-9A3C8CDF4252"/>
+ </desktop5:ItemType>
+ <desktop5:ItemType Type="Directory">
+  <desktop5:Verb Id="FocalStats" Clsid="9CD20018-BD08-439D-A0C1-1F9539473407"/>
+  <desktop5:Verb Id="ClearJPGHDR" Clsid="7FDE7152-B042-41B3-B928-54E52A324C91"/>
+  <desktop5:Verb Id="RemoveBodySerial" Clsid="70794007-3260-4BBD-B87C-63819EBD0DB1"/>
+  <desktop5:Verb Id="FocalFolder" Clsid="D9F3A8A9-03C7-4C21-A46B-6496061390C5"/>
+  <desktop5:Verb Id="HDRFolder" Clsid="6403E9CF-FB0C-464C-9F27-E20B02242D64"/>
+  <desktop5:Verb Id="SerialFolder" Clsid="28F9C84F-2386-4AB4-B6D9-DEFAC44FBC73"/>
+  <desktop5:Verb Id="FocalRecursive" Clsid="8492DAF4-70B3-4BA6-BB00-99751E52C073"/>
+  <desktop5:Verb Id="HDRRecursive" Clsid="CE2A089B-00E7-4345-B98B-F11D80F53009"/>
+  <desktop5:Verb Id="SerialRecursive" Clsid="7BDA0EF7-C100-4871-8542-2DB6437A0FE9"/>
+  <desktop5:Verb Id="More" Clsid="3FF59214-797F-49A2-8050-9A3C8CDF4252"/>
+ </desktop5:ItemType>
+ <desktop5:ItemType Type="Directory\Background">
+  <desktop5:Verb Id="FocalFolder" Clsid="D9F3A8A9-03C7-4C21-A46B-6496061390C5"/>
+  <desktop5:Verb Id="HDRFolder" Clsid="6403E9CF-FB0C-464C-9F27-E20B02242D64"/>
+  <desktop5:Verb Id="SerialFolder" Clsid="28F9C84F-2386-4AB4-B6D9-DEFAC44FBC73"/>
+  <desktop5:Verb Id="FocalRecursive" Clsid="8492DAF4-70B3-4BA6-BB00-99751E52C073"/>
+  <desktop5:Verb Id="HDRRecursive" Clsid="CE2A089B-00E7-4345-B98B-F11D80F53009"/>
+  <desktop5:Verb Id="SerialRecursive" Clsid="7BDA0EF7-C100-4871-8542-2DB6437A0FE9"/>
+  <desktop5:Verb Id="More" Clsid="3FF59214-797F-49A2-8050-9A3C8CDF4252"/>
+ </desktop5:ItemType>
  </desktop4:FileExplorerContextMenus></desktop4:Extension>
  </Extensions></Application></Applications>
  <Capabilities><rescap:Capability Name="runFullTrust"/><rescap:Capability Name="unvirtualizedResources"/></Capabilities>

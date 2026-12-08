@@ -4,8 +4,14 @@ import FinderSync
 
 @objc(FinderMenu)
 final class FinderMenu: FIFinderSync {
+    private enum Target {
+        case paths([URL])
+        case finderWindow(FinderWindowTarget)
+        case picker
+    }
+
     private var nextTag = 0
-    private var pendingSelections: [Int: [URL]] = [:]
+    private var pendingSelections: [Int: (PhotoCommand, Target)] = [:]
 
     // Sandbox home APIs return the extension container, not the account's home.
     private var requestsDirectory: URL? {
@@ -14,62 +20,149 @@ final class FinderMenu: FIFinderSync {
             .appendingPathComponent("Library/Application Support/ClearJPGHDR/Requests", isDirectory: true)
     }
 
-    private var menuEnabled: Bool {
-        guard let preferencesURL = requestsDirectory?.appendingPathComponent("preferences.plist"),
-              let data = try? Data(contentsOf: preferencesURL),
-              let preferences = try? PropertyListDecoder().decode([String: Bool].self, from: data)
-        else { return true }
-        return preferences["menuEnabled"] ?? true
-    }
-
     override init() {
         super.init()
-        FIFinderSyncController.default().directoryURLs = [URL(fileURLWithPath: "/")]
+        let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification, NSWorkspace.didRenameVolumeNotification] {
+            center.addObserver(self, selector: #selector(updateVolumes(_:)), name: name, object: nil)
+        }
+        updateVolumes()
+    }
+
+    @objc private func updateVolumes(_ notification: Notification? = nil) {
+        let volumes = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil,
+                                                            options: .skipHiddenVolumes) ?? []
+        FIFinderSyncController.default().directoryURLs = Set(volumes + [URL(fileURLWithPath: "/", isDirectory: true)])
+    }
+
+    override var toolbarItemName: String { "JPG 照片工具" }
+    override var toolbarItemToolTip: String { "清除 HDR、统计焦距或去除机身序列号" }
+    override var toolbarItemImage: NSImage {
+        NSImage(systemSymbolName: "photo.on.rectangle.angled", accessibilityDescription: toolbarItemName)
+            ?? NSImage(named: NSImage.multipleDocumentsName)!
+    }
+
+    private func isFolder(_ url: URL) -> Bool {
+        url.hasDirectoryPath || (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
     }
 
     override func menu(for menuKind: FIMenuKind) -> NSMenu? {
-        guard menuEnabled else { return nil }
-        let controller = FIFinderSyncController.default()
-        let urls: [URL]
-        switch menuKind {
-        case .contextualMenuForItems:
-            urls = controller.selectedItemURLs() ?? []
-        case .contextualMenuForContainer:
-            urls = controller.targetedURL().map { [$0] } ?? []
-        default:
-            return nil
-        }
-        let candidates = urls.filter { url in
-            guard url.isFileURL else { return false }
-            return ["jpg", "jpeg"].contains(url.pathExtension.lowercased())
-                || url.hasDirectoryPath
-                || (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
-        }
-        guard !candidates.isEmpty else { return nil }
+        guard let directory = requestsDirectory, let preferences = try? MenuPreferences.load(in: directory) else { return nil }
+        guard [.contextualMenuForItems, .contextualMenuForContainer, .toolbarItemMenu].contains(menuKind) else { return nil }
 
-        let item = NSMenuItem(title: "清除 JPG HDR 增益图", action: #selector(clearGainMap(_:)), keyEquivalent: "")
-        item.target = self
-        // FinderSync serialises tag but does not preserve representedObject.
-        nextTag += 1
-        pendingSelections = [nextTag: candidates]
-        item.tag = nextTag
-        item.image = NSImage(systemSymbolName: "sun.max", accessibilityDescription: nil)
+        let controller = FIFinderSyncController.default()
+        let toolbar = menuKind == .toolbarItemMenu
+        let background = menuKind == .contextualMenuForContainer
+        let selection = background ? [] : (controller.selectedItemURLs() ?? [])
+        let folders = selection.filter { $0.isFileURL && isFolder($0) }
+        let photos = selection.filter {
+            $0.isFileURL && ["jpg", "jpeg"].contains($0.pathExtension.lowercased()) && !isFolder($0)
+        }
+        if !toolbar && !background && folders.isEmpty && photos.isEmpty { return nil }
+        let actions = PhotoAction.menuActions.filter { preferences[$0] }
+        guard !actions.isEmpty else { return nil }
+
+        let window = toolbar ? FinderWindowTarget.capture().map(Target.finderWindow) : nil
+        var currentFolder: Target? = window
+        if toolbar || background, let url = controller.targetedURL(), url.isFileURL, isFolder(url),
+           !folders.contains(where: { $0.standardizedFileURL.path == url.standardizedFileURL.path }) {
+            currentFolder = .paths([url])
+        }
         let menu = NSMenu(title: "")
-        menu.addItem(item)
-        return menu
+        let moreMenu = NSMenu(title: "更多操作")
+        if toolbar {
+            menu.autoenablesItems = false
+            moreMenu.autoenablesItems = false
+        }
+        pendingSelections.removeAll()
+        func addGroup(_ scope: PhotoScope, _ title: String, _ target: Target) {
+            let destination = preferences[scope] ? menu : moreMenu
+            if toolbar {
+                let heading: NSMenuItem
+                if #available(macOS 14, *) {
+                    heading = .sectionHeader(title: title)
+                } else {
+                    heading = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+                }
+                // Finder rebuilds extension menus and may lose the native section-header style.
+                heading.isEnabled = false
+                destination.addItem(heading)
+            }
+            for action in actions {
+                let label = toolbar ? action.menuTitle : action.menuTitle + "（" + title + "）"
+                let item = NSMenuItem(title: label, action: #selector(processSelection(_:)), keyEquivalent: "")
+                item.target = self
+                // FinderSync preserves tags, but not representedObject.
+                nextTag += 1
+                pendingSelections[nextTag] = (PhotoCommand(action, scope: scope), target)
+                item.tag = nextTag
+                item.image = NSImage(systemSymbolName: action.symbol, accessibilityDescription: nil)
+                destination.addItem(item)
+            }
+        }
+
+        if !photos.isEmpty {
+            addGroup(.photos, "所选照片", .paths(photos))
+        } else if toolbar {
+            // FinderSync can hide the selection in iCloud. Query the clicked window's selection
+            // for this group only; if it is unavailable the picker permits only JPEG files.
+            let target: Target = selection.isEmpty ? window ?? .picker : .picker
+            addGroup(.photos, "所选照片", target)
+        }
+
+        if toolbar || background {
+            if let target = currentFolder ?? (toolbar ? .picker : nil) {
+                addGroup(.folder, "仅当前文件夹", target)
+                addGroup(.tree, "当前文件夹及子文件夹", target)
+            }
+        } else {
+            let roots = folders.isEmpty
+                ? Set(photos.map { $0.deletingLastPathComponent() }).sorted { $0.path < $1.path } : folders
+            let label = folders.isEmpty ? "所在文件夹" : "所选文件夹"
+            addGroup(.folder, "仅" + label, .paths(roots))
+            addGroup(.tree, label + "及子文件夹", .paths(roots))
+        }
+        if !moreMenu.items.isEmpty {
+            let more = NSMenuItem(title: moreMenu.title, action: nil, keyEquivalent: "")
+            more.submenu = moreMenu
+            menu.addItem(more)
+        }
+        return menu.items.isEmpty ? nil : menu
     }
 
-    @objc private func clearGainMap(_ sender: NSMenuItem) {
-        guard menuEnabled else { return }
-        guard let urls = pendingSelections.removeValue(forKey: sender.tag), !urls.isEmpty else {
+    @objc private func processSelection(_ sender: NSMenuItem) {
+        guard let (command, target) = pendingSelections.removeValue(forKey: sender.tag) else {
             showFailure("无法读取本次选择，请重新右键选择图片或文件夹。")
             return
         }
+        switch target {
+        case .paths(let urls): enqueue(command, urls: urls)
+        case .picker: enqueue(command, urls: [])
+        case .finderWindow(let window):
+            // Finder must be free to answer the event. Resolve before entering the worker queue.
+            DispatchQueue.global(qos: .userInitiated).async {
+                let result = window.resolve(selectedPhotos: command.scope == .photos)
+                DispatchQueue.main.async {
+                    switch result {
+                    case .paths(let urls): self.enqueue(command, urls: urls)
+                    case .unavailable: self.enqueue(command, urls: [])
+                    case .needsAnotherClick:
+                        self.showMessage("已允许读取 Finder 文件夹", "请在目标文件夹再次点「JPG 照片工具」并选择操作。", style: .informational)
+                    }
+                }
+            }
+        }
+    }
+
+    private func enqueue(_ command: PhotoCommand, urls: [URL]) {
         guard let requestsURL = requestsDirectory else {
             showFailure("找不到当前用户的主目录。")
             return
         }
-        let requestURL = requestsURL.appendingPathComponent(UUID().uuidString + ".json")
+        guard (try? MenuPreferences.load(in: requestsURL))?[command.action] == true else { return }
+        // Old workers only accept .json and cannot misinterpret a new action as clear-hdr.
+        let requestURL = requestsURL.appendingPathComponent(UUID().uuidString + "." + command.identifier)
+            .appendingPathExtension(urls.isEmpty ? "pick" : "request")
         let pendingURL = requestURL.appendingPathExtension("pending")
         do {
             try FileManager.default.createDirectory(at: requestsURL, withIntermediateDirectories: true,
@@ -102,10 +195,14 @@ final class FinderMenu: FIFinderSync {
     }
 
     private func showFailure(_ message: String) {
+        showMessage("无法处理所选项目", message, style: .warning)
+    }
+
+    private func showMessage(_ title: String, _ message: String, style: NSAlert.Style) {
         DispatchQueue.main.async {
             let alert = NSAlert()
-            alert.alertStyle = .warning
-            alert.messageText = "清除 JPG HDR 增益图失败"
+            alert.alertStyle = style
+            alert.messageText = title
             alert.informativeText = message
             alert.addButton(withTitle: "好")
             alert.window.level = .modalPanel

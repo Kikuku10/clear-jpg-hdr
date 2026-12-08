@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent
 APP_NAME = "清除JPG HDR小工具"
 APP_ID = "local.mimi.ClearJPGHDR"
 EXT_ID = APP_ID + ".FinderMenu"
-VERSION = "1.3.3"
+VERSION = "1.4.8"
 
 
 def run(*arguments):
@@ -34,7 +34,9 @@ def build(output):
     worker = app / "Contents/Helpers/ClearJPGHDRWorker.app"
     if app.exists():
         raise FileExistsError("Refusing to overwrite existing app: " + str(app))
-    for source in (ROOT / "Host.swift", ROOT / "FinderMenu.swift", ROOT.parent / "clear_hdr.py"):
+    actions = ROOT / "MenuActions.swift"
+    stats_window = ROOT / "FocalStatsWindow.swift"
+    for source in (ROOT / "Host.swift", stats_window, ROOT / "FinderMenu.swift", actions, ROOT.parent / "clear_hdr.py"):
         if not source.is_file():
             raise FileNotFoundError(source)
     for bundle in (app, extension, worker):
@@ -44,15 +46,17 @@ def build(output):
     target = platform.machine() + "-apple-macos13.0"
     run("/usr/bin/xcrun", "swiftc", "-target", target, "-parse-as-library",
         "-framework", "AppKit", "-framework", "SwiftUI", "-framework", "FinderSync",
-        "-o", str(app / "Contents/MacOS/ClearJPGHDR"), str(ROOT / "Host.swift"))
+        "-o", str(app / "Contents/MacOS/ClearJPGHDR"), str(ROOT / "Host.swift"), str(actions), str(stats_window))
     shutil.copyfile(app / "Contents/MacOS/ClearJPGHDR", worker / "Contents/MacOS/ClearJPGHDRWorker")
     (worker / "Contents/MacOS/ClearJPGHDRWorker").chmod(0o755)
     run("/usr/bin/xcrun", "swiftc", "-target", target, "-parse-as-library",
         "-framework", "AppKit", "-framework", "FinderSync",
         "-Xlinker", "-e", "-Xlinker", "_NSExtensionMain",
-        "-o", str(extension / "Contents/MacOS/FinderMenu"), str(ROOT / "FinderMenu.swift"))
+        "-o", str(extension / "Contents/MacOS/FinderMenu"), str(ROOT / "FinderMenu.swift"),
+        str(ROOT / "FinderWindowTarget.swift"), str(actions))
     shutil.copy2(ROOT.parent / "clear_hdr.py", app / "Contents/Resources/clear_hdr.py")
-    shutil.copyfile(ROOT.parent / "assets/AppIcon.icns", app / "Contents/Resources/AppIcon.icns")
+    for bundle in (app, worker):
+        shutil.copyfile(ROOT.parent / "assets/AppIcon.icns", bundle / "Contents/Resources/AppIcon.icns")
     pack = ROOT.parent / "packaging"
     run(sys.executable, str(pack / "bundle_python.py"), str(app), "--arch", platform.machine())
     run(sys.executable, str(pack / "bundle_exiftool.py"), str(app / "Contents/Resources"))
@@ -61,17 +65,19 @@ def build(output):
         "CFBundleDevelopmentRegion": "zh_CN",
         "CFBundleInfoDictionaryVersion": "6.0",
         "CFBundleShortVersionString": VERSION,
-        "CFBundleVersion": "9",
+        "CFBundleVersion": "18",
         "CFBundleSupportedPlatforms": ["MacOSX"],
         "LSMinimumSystemVersion": "13.0",
         "LSUIElement": True,
         "NSPrincipalClass": "NSApplication",
     }
+    finder_usage = "点击「JPG 照片工具」时，读取当前 Finder 窗口的文件夹，用于处理该目录内的 JPG。"
     write_plist(app / "Contents/Info.plist", dict(base, **{
         "CFBundleExecutable": "ClearJPGHDR",
         "CFBundleIdentifier": APP_ID,
         "CFBundleName": APP_NAME,
         "CFBundleDisplayName": APP_NAME,
+        "NSAppleEventsUsageDescription": finder_usage,
         "CFBundlePackageType": "APPL",
         "CFBundleIconFile": "AppIcon.icns",
     }))
@@ -80,6 +86,7 @@ def build(output):
         "CFBundleIdentifier": EXT_ID,
         "CFBundleName": "FinderMenu",
         "CFBundleDisplayName": APP_NAME,
+        "NSAppleEventsUsageDescription": finder_usage,
         "CFBundlePackageType": "XPC!",
         "NSExtension": {
             "NSExtensionAttributes": {},
@@ -92,10 +99,12 @@ def build(output):
         "CFBundleIdentifier": APP_ID + ".Worker",
         "CFBundleName": "ClearJPGHDRWorker",
         "CFBundlePackageType": "APPL",
+        "CFBundleIconFile": "AppIcon.icns",
     }))
     entitlements = output / "FinderMenu.entitlements"
     write_plist(entitlements, {
         "com.apple.security.app-sandbox": True,
+        "com.apple.security.temporary-exception.apple-events": ["com.apple.finder"],
         "com.apple.security.temporary-exception.files.home-relative-path.read-write": [
             "/Library/Application Support/ClearJPGHDR/Requests/",
         ],

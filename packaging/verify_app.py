@@ -19,7 +19,8 @@ def verify(app):
         (work / "tests").mkdir()
         (work / "tests/fixtures").symlink_to(tests / "fixtures")
         # The tests find clear_hdr.py relative to their own path.
-        (work / "tests/test_clear_hdr.py").write_bytes((tests / "test_clear_hdr.py").read_bytes())
+        for suite in tests.glob("test_*.py"):
+            (work / "tests" / suite.name).write_bytes(suite.read_bytes())
         env = {"HOME": temp, "TMPDIR": temp, "PATH": "/usr/bin:/bin", "LC_CTYPE": "UTF-8",
                "PYTHONDONTWRITEBYTECODE": "1"}
         check = (
